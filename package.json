@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A GitHub-compatible git forge in pure Node: smart HTTP git, REST v3, GraphQL v4 and MCP, all in memory",
+  "description": "A GitHub-compatible git forge in Go with a Node launcher: smart HTTP git, REST v3, GraphQL v4 and MCP, all in memory",
   "license": "MIT",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
+    "test": "node --test test/launcher.test.mjs",
     "start": "node --experimental-strip-types main.ts"
   }
 }

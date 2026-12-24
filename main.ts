@@ -13,7 +13,7 @@
 
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { chmodSync, copyFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,16 @@ env.GOMEMLIMIT ??= '700MiB';
 env.GOMAXPROCS ??= '2';
 
 let child: ChildProcess | null = null;
+let scratch: string | undefined;
+
+process.once('exit', () => {
+  if (!scratch) return;
+  try {
+    rmSync(scratch, { recursive: true, force: true });
+  } catch {
+    process.stderr.write('[forge] could not remove the temporary launcher directory\n');
+  }
+});
 
 function launch(path: string, retried: boolean): void {
   const proc = spawn(path, [], { stdio: 'inherit', env });
@@ -47,10 +57,17 @@ function launch(path: string, retried: boolean): void {
   proc.once('error', (err: NodeJS.ErrnoException) => {
     if (!started && !retried && (err.code === 'EACCES' || err.code === 'EPERM')) {
       // A checkout or mount without the executable bit: run a private executable copy instead.
-      const copy = join(tmpdir(), `${process.pid}-${basename(path)}`);
-      copyFileSync(path, copy);
-      chmodSync(copy, 0o755);
-      launch(copy, true);
+      try {
+        scratch = mkdtempSync(join(tmpdir(), 'forge-'));
+        const copy = join(scratch, basename(path));
+        copyFileSync(path, copy);
+        chmodSync(copy, 0o700);
+        launch(copy, true);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write(`[forge] cannot prepare executable copy: ${message}\n`);
+        process.exit(1);
+      }
       return;
     }
     process.stderr.write(`[forge] cannot start ${path}: ${err.message}\n`);
